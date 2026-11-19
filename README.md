@@ -36,8 +36,8 @@ It is especially useful for teams that use Jira and Bitbucket Cloud together and
 
 ## Requirements
 
-- Python ≥ 3.9
-- [`requests`](https://pypi.org/project/requests/) ≥ 2.28
+- Python ≥ 3.12
+- [`requests`](https://pypi.org/project/requests/) ≥ 2.34.2
 
 ---
 
