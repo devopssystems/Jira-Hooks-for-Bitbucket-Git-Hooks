@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .client import send_check
 from .config import CommitCheckConfig, ConfigInvalidValueError, ConfigMissingKeyError, ConfigNotFoundError, load_config
-from .git import CommitInfo, ZERO_SHA, abbrev_ref, get_author, get_commits_not_on_remotes, get_current_branch, read_commit_message
+from .git import CommitInfo, ZERO_SHA, abbrev_ref, get_author, get_commits_not_on_remotes, get_current_branch, get_files_for_commits, get_staged_files, read_commit_message, with_changed_files
 from .i18n import DEFAULT_LOCALE, normalize_locale, translate
 from .payload import TRIGGER_COMMIT, TRIGGER_PUSH, TriggerType, build_payload
 from .result_printer import ResultPrinter
@@ -131,7 +131,8 @@ def _collect_pre_push_commits() -> tuple[list[CommitInfo], str]:
         for commit in get_commits_not_on_remotes(local_sha):
             commits_by_hash.setdefault(commit.hash, commit)
 
-    return list(commits_by_hash.values()), branch
+    commits = list(commits_by_hash.values())
+    return with_changed_files(commits, get_files_for_commits([commit.hash for commit in commits])), branch
 
 
 def main_pre_push(hook_dir: Path, locale: str = "en-US") -> int:
@@ -155,8 +156,7 @@ def main_commit_msg(hook_dir: Path, locale: str = "en-US") -> int:
         return 1
 
     message = read_commit_message(Path(sys.argv[1]))
-    commit = CommitInfo(hash=ZERO_SHA, message=message, author_display_name=get_author())
-    return run_check([commit], get_current_branch(), config, TRIGGER_COMMIT, locale)
+    return run_check(_create_commit_to_check(message), get_current_branch(), config, TRIGGER_COMMIT, locale)
 
 
 def run_pre_push(url: str, secret: str, locale: str = "en-US") -> int:
@@ -198,5 +198,11 @@ def run_commit_msg(url: str, secret: str, locale: str = "en-US") -> int:
 
     config = CommitCheckConfig(url=url, secret=secret)
     message = read_commit_message(Path(sys.argv[1]))
+    return run_check(_create_commit_to_check(message), get_current_branch(), config, TRIGGER_COMMIT, locale)
+
+
+def _create_commit_to_check(message: str) -> list[CommitInfo]:
+    """Return the commit being created, with its staged paths as changed files."""
     commit = CommitInfo(hash=ZERO_SHA, message=message, author_display_name=get_author())
-    return run_check([commit], get_current_branch(), config, TRIGGER_COMMIT, locale)
+    staged_files = get_staged_files()
+    return with_changed_files([commit], None if staged_files is None else {ZERO_SHA: staged_files})

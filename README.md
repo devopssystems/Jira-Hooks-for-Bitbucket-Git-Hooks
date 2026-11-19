@@ -44,9 +44,9 @@ It is especially useful for teams that use Jira and Bitbucket Cloud together and
 ## What you can use
 
 - `commit-msg`
-  Checks the commit message before Git creates the commit.
+  Checks the commit message before Git creates the commit. Sends the staged file paths as the changed files.
 - `pre-push`
-  Checks all commits that are about to be pushed.
+  Checks all commits that are about to be pushed. Sends the file paths each commit changes.
 - your own client
   If you do not want to use the provided hooks, you can call the endpoint yourself.
 
@@ -189,6 +189,7 @@ This endpoint is only meant for validation.
 - It cannot read repository or workspace settings.
 - It cannot change settings.
 - It cannot access or modify source code through this API.
+- The hooks send commit messages and the paths of changed files, never file contents. The paths are used for the changed files condition and are not stored.
 
 Even the validation endpoint itself is protected by the HMAC token. That token is not user-specific. It is scoped to a repository or to a workspace, depending on how it was created.
 
@@ -229,6 +230,10 @@ Each commit object supports:
 - `authorDisplayName`
 - `url`
   Optional.
+- `files`
+  Optional. The file paths the commit changes; for a renamed file the old and the new path. At most 5,000 paths in total over all commits, each up to 4,096 characters. Without `files`, the changed files are unknown and rules with a changed files condition are executed. An empty array means the commit changes no file.
+
+The hooks send `files` for every commit. For `commit-msg` these are the staged paths, for `pre-push` the paths each commit changes compared with its first parent; merge commits contribute no paths. If git cannot list the paths or there are more than 5,000, the hooks send no `files`.
 
 ### Example payload for `commit-msg`
 
@@ -241,7 +246,8 @@ Each commit object supports:
     {
       "hash": "0000000000000000000000000000000000000000",
       "message": "feat(ABC-123): add local validation",
-      "authorDisplayName": "Jane Developer"
+      "authorDisplayName": "Jane Developer",
+      "files": ["src/LocalCheck.ts", "README.md"]
     }
   ]
 }
@@ -258,12 +264,14 @@ Each commit object supports:
     {
       "hash": "f00ba41234abcd1234abcd1234abcd1234abcd12",
       "message": "feat(ABC-123): add local validation",
-      "authorDisplayName": "Jane Developer"
+      "authorDisplayName": "Jane Developer",
+      "files": ["src/LocalCheck.ts"]
     },
     {
       "hash": "0ddba41234abcd1234abcd1234abcd1234abcd34",
       "message": "test(ABC-123): add payload tests",
-      "authorDisplayName": "Jane Developer"
+      "authorDisplayName": "Jane Developer",
+      "files": ["test/LocalCheck.test.ts"]
     }
   ]
 }
