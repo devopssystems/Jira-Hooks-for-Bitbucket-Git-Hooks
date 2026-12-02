@@ -27,7 +27,8 @@
       "branch": "Branch",
       "title": "Title",
       "description": "Description",
-      "commits": "Commits"
+      "commits": "Commits",
+      "other": "Other"
     },
     "sources": {
       "issue_key": "Issue key check",

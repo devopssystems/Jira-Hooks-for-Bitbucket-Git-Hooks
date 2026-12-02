@@ -64,6 +64,19 @@ CONTEXT_TO_SECTION: dict[str, str] = {
 
 SECTION_ORDER: list[str] = ["BRANCH", "TITLE", "DESCRIPTION", "COMMITS"]
 
+# Rule section for blocking rules without a fact for any of the sections above, printed after them
+OTHER_SECTION = "OTHER"
+
+# Section of a rule target, for blocking rules whose facts name no section; other targets go to OTHER_SECTION
+TARGET_TO_SECTION: dict[str, str] = {
+    "BRANCH":       "BRANCH",
+    "TITLE":        "TITLE",
+    "DESCRIPTION":  "DESCRIPTION",
+    "COMMIT":       "COMMITS",
+    "COMMITS":      "COMMITS",
+    "MERGE_COMMIT": "COMMITS",
+}
+
 SEPARATOR = "─" * 56
 CATEGORY_COL_WIDTH = 12           # wide enough for [CONVENTION] (12 chars)
 CHECK_MSG_INDENT   = " " * (4 + CATEGORY_COL_WIDTH + 1)   # 17 spaces — branch/title/description

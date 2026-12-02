@@ -35,6 +35,7 @@ _SECTION_KEY_BY_CODE: dict[str, str] = {
     "TITLE": "title",
     "DESCRIPTION": "description",
     "COMMITS": "commits",
+    "OTHER": "other",
 }
 
 _LOCALES_DIR = str(Path(__file__).resolve().parent / "locales")

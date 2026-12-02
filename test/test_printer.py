@@ -84,6 +84,12 @@ def _make_rule_validation(
     }
 
 
+def _as_rule(rv: dict[str, object]) -> dict[str, object]:
+    rule = rv["rule"]
+    assert isinstance(rule, dict)
+    return rule  # type: ignore[return-value]
+
+
 def _make_result(
     blocked: bool,
     rule_validations: list[dict[str, object]] | None = None,
@@ -376,6 +382,46 @@ class TestPrinterRuleSummarySections(unittest.TestCase):
 
         self.assertIn("  Branch:\n  ---------------\n    Summary:     Branch validation passed.", err)
         self.assertIn("  Commits:\n  ---------------\n    Summary:     Commit validation failed.", err)
+
+    def _global_summary_rule(self, title: str, targets: list[str]) -> dict[str, object]:
+        global_target_fact = _make_fact(
+            "ERROR",
+            message="None of the targets passed the configured checks.",
+            source="AGGREGATE",
+            contexts=["GLOBAL"],
+            group="TARGET",
+        )
+        rv = _make_rule_validation("BLOCK", title=title, check_facts=[global_target_fact])
+        _as_rule(rv)["target"] = targets
+        return rv
+
+    def _capture_titles_and_summaries(self, rv: dict[str, object]) -> str:
+        printer = ResultPrinter(
+            output_levels=frozenset({OutputComponent.RULES_TITLE, OutputComponent.RULE_SUMMARY}),
+            rich_enabled=False,
+            severity_filter=SeverityFilter.SUCCESS,
+        )
+        _, err = _capture(printer, _make_result(blocked=True, rule_validations=[rv]))
+        return err
+
+    def test_blocking_rule_with_only_a_global_summary_is_listed_under_its_target(self) -> None:
+        err = self._capture_titles_and_summaries(self._global_summary_rule("Convention - Branch", ["BRANCH"]))
+
+        self.assertIn(
+            "  Branch:\n  ---------------\n  ✗ Rule: Convention - Branch\n"
+            "    Summary:     None of the targets passed the configured checks.",
+            err,
+        )
+        self.assertNotIn("  Other:\n", err)
+
+    def test_blocking_rule_with_only_a_global_summary_and_no_section_target_is_listed_under_other(self) -> None:
+        err = self._capture_titles_and_summaries(self._global_summary_rule("File approvals", ["CHANGES"]))
+
+        self.assertIn(
+            "  Other:\n  ---------------\n  ✗ Rule: File approvals\n"
+            "    Summary:     None of the targets passed the configured checks.",
+            err,
+        )
 
     def test_branch_section_does_not_pick_up_commit_only_facts(self) -> None:
         commit_target_fact = _make_fact(

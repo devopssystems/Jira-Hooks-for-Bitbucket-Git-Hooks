@@ -11,6 +11,7 @@ from .printer_constants import (
     CHECK_MSG_INDENT,
     COMMIT_HASH_RE,
     CONTEXT_TO_SECTION,
+    OTHER_SECTION,
     RESULT_ICON_RICH,
     RESULT_RICH_STYLE,
     RESULT_ICON,
@@ -20,6 +21,7 @@ from .printer_constants import (
     STATUS_ICON_RICH,
     STATUS_RICH_STYLE,
     SYSTEM_SOURCES,
+    TARGET_TO_SECTION,
 )
 from .severity_filter import SeverityFilter
 
@@ -147,6 +149,19 @@ def _is_section_summary_fact(fact: dict[str, object]) -> bool:
 
 def _is_section_detail_fact(fact: dict[str, object]) -> bool:
     return str(fact.get("group", "")).upper() not in {"MAIN", "TARGET"}
+
+
+def _first_error_check_fact(rv: dict[str, object]) -> dict[str, object]:
+    """Return the first check fact with status ERROR, or an empty dict; it explains why a rule without a section blocks."""
+    return next((fact for fact in _get_facts(rv, "checkFacts") if str(fact.get("status", "")).upper() == "ERROR"), {})
+
+
+def _target_sections(rv: dict[str, object]) -> list[str]:
+    """Return the sections of the rule's targets in report order, or the other section if no target has one."""
+    targets_val = _as_dict(rv.get("rule")).get("target")
+    targets = {str(target).upper() for target in cast(list[object], targets_val)} if isinstance(targets_val, list) else set()
+    sections = {TARGET_TO_SECTION[target] for target in targets if target in TARGET_TO_SECTION}
+    return [section for section in SECTION_ORDER if section in sections] or [OTHER_SECTION]
 
 
 def compute_result_stats(
@@ -675,7 +690,7 @@ class ResultPrinter:
         if not section_entries and not section_details:
             return
 
-        for section in SECTION_ORDER:
+        for section in [*SECTION_ORDER, OTHER_SECTION]:
             entries = section_entries.get(section, []) if show_entries else []
             details = self._dedupe_facts(section_details.get(section, []))
             if not entries and not details:
@@ -763,23 +778,14 @@ class ResultPrinter:
             rule = _as_dict(rv.get("rule"))
             rule_title = str(rule.get("title") or "?").strip()
             rule_status = str(rv.get("ruleStatus") or "")
-            summary_by_section: dict[str, dict[str, object]] = {}
-            rule_sections: set[str] = set()
-            for section, fact in self._iter_visible_section_facts(rv):
-                if _is_section_summary_fact(fact):
-                    summary_by_section[section] = fact
-                    rule_sections.add(section)
-                elif _is_section_detail_fact(fact):
-                    rule_sections.add(section)
-
-            for section in rule_sections:
+            for section, summary in self._rule_section_summaries(rv, rule_status).items():
                 sections.setdefault(section, []).append({
                     "ruleTitle": rule_title,
-                    "ruleStatus": _section_rule_status(rule_status, summary_by_section.get(section, {})),
+                    "ruleStatus": _section_rule_status(rule_status, summary),
                     "error": str(rule.get("error") or ""),
                     "hint": str(rule.get("hint") or ""),
                     "success": str(rule.get("success") or ""),
-                    "summaryMessage": str(summary_by_section.get(section, {}).get("message") or ""),
+                    "summaryMessage": str(summary.get("message") or ""),
                 })
         return sections
 
@@ -934,3 +940,20 @@ class ResultPrinter:
 
     def _err(self, text: str) -> None:
         self._write(text, to_stdout=False)
+
+    def _rule_section_summaries(self, rv: dict[str, object], rule_status: str) -> dict[str, dict[str, object]]:
+        """Return the sections a rule appears in, each with its summary fact, or an empty dict if it has none."""
+        summary_by_section: dict[str, dict[str, object]] = {}
+        for section, fact in self._iter_visible_section_facts(rv):
+            if _is_section_summary_fact(fact):
+                summary_by_section[section] = fact
+            elif _is_section_detail_fact(fact):
+                summary_by_section.setdefault(section, {})
+
+        # A blocking rule whose facts belong to no section, for example one with only a global summary, must not
+        # vanish from the report: it decides the result. It is listed under the sections of its targets.
+        if not summary_by_section and rule_status == "BLOCK":
+            error_fact = _first_error_check_fact(rv)
+            for section in _target_sections(rv):
+                summary_by_section[section] = error_fact
+        return summary_by_section
