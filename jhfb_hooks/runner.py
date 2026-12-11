@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .client import send_check
 from .config import CommitCheckConfig, ConfigInvalidValueError, ConfigMissingKeyError, ConfigNotFoundError, load_config
-from .git import CommitInfo, ZERO_SHA, abbrev_ref, get_author, get_commits_not_on_remotes, get_current_branch, get_files_for_commits, get_staged_files, read_commit_message, with_changed_files
+from .git import CommitInfo, ZERO_SHA, abbrev_ref, get_author, get_commits_not_on_remotes, get_current_branch, get_files_for_commits, get_staged_files, is_rebase_in_progress, read_commit_message, with_changed_files
 from .i18n import DEFAULT_LOCALE, normalize_locale, translate
 from .payload import TRIGGER_COMMIT, TRIGGER_PUSH, TriggerType, build_payload
 from .result_printer import ResultPrinter
@@ -146,7 +146,10 @@ def main_pre_push(hook_dir: Path, locale: str = "en-US") -> int:
 
 
 def main_commit_msg(hook_dir: Path, locale: str = "en-US") -> int:
-    """Load hook config and execute the commit-msg validation flow."""
+    """Load hook config and execute the commit-msg validation flow; skipped during a rebase."""
+    # A rebase rewrites commits that were checked when they were created; the pre-push hook checks them again.
+    if is_rebase_in_progress():
+        return 0
     config = _load_hook_config_or_exit_zero(hook_dir)
     if config is None:
         return 0
@@ -190,8 +193,10 @@ def run_commit_msg(url: str, secret: str, locale: str = "en-US") -> int:
         locale: BCP-47 locale for rule messages (default ``"en-US"``).
 
     Returns:
-        ``0`` to allow the commit, ``1`` to block it.
+        ``0`` to allow the commit, also during a rebase without a check, ``1`` to block it.
     """
+    if is_rebase_in_progress():
+        return 0
     if len(sys.argv) < 2:
         print(translate(locale, "usage_commit_msg"), file=sys.stderr)
         return 1

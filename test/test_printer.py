@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from jhfb_hooks.output_level import OutputComponent
 from jhfb_hooks.payload import TRIGGER_COMMIT, TRIGGER_PUSH, build_payload
 from jhfb_hooks.printer_constants import SYSTEM_SOURCES
-from jhfb_hooks.runner import run_check
+from jhfb_hooks.runner import main_commit_msg, run_check
 from jhfb_hooks.config import CommitCheckConfig, ConfigInvalidValueError, ConfigMissingKeyError, ConfigNotFoundError, load_config
 from jhfb_hooks.result_printer import ResultPrinter, compute_result_stats
 from jhfb_hooks.severity_filter import SEVERITY_LEVEL, SeverityFilter
@@ -188,6 +188,14 @@ class TestRunner(unittest.TestCase):
         self.assertIn('"branchName":""', payload)
         self.assertIn('"commits":[]', payload)
         printer_cls.return_value.print_result.assert_called_once()
+
+    @patch("jhfb_hooks.runner.send_check")
+    @patch("jhfb_hooks.runner.is_rebase_in_progress", return_value=True)
+    def test_commit_msg_skips_the_check_during_a_rebase(self, _rebase: object, send_check: object) -> None:
+        exit_code = main_commit_msg(Path("/nonexistent-hook-dir"))
+
+        self.assertEqual(exit_code, 0)
+        send_check.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

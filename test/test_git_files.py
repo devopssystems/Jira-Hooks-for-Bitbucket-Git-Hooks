@@ -18,6 +18,7 @@ from jhfb_hooks.git import (
     CommitInfo,
     get_files_for_commits,
     get_staged_files,
+    is_rebase_in_progress,
     parse_name_status,
     with_changed_files,
 )
@@ -132,6 +133,22 @@ class GitRepositoryTest(unittest.TestCase):
                 merge: [],
             },
         )
+
+    def test_reports_a_rebase_only_while_it_is_stopped(self) -> None:
+        self._commit("root", {"a.txt": "root\n"})
+        self._git("switch", "-q", "-c", "feature/ABC-1-rebase")
+        self._commit("ABC-1 feature", {"a.txt": "feature\n"})
+        self._git("switch", "-q", "main")
+        self._commit("main", {"a.txt": "main\n"})
+        self._git("switch", "-q", "feature/ABC-1-rebase")
+        self.assertFalse(is_rebase_in_progress())
+
+        conflict = subprocess.run(["git", "rebase", "-q", "main"], capture_output=True, text=True, check=False)
+
+        self.assertNotEqual(conflict.returncode, 0)
+        self.assertTrue(is_rebase_in_progress())
+        self._git("rebase", "--abort")
+        self.assertFalse(is_rebase_in_progress())
 
     def test_returns_none_for_an_unknown_commit(self) -> None:
         self._commit("root", {"a.txt": "a\n"})

@@ -238,3 +238,21 @@ def with_changed_files(commits: list[CommitInfo], files_by_hash: dict[str, list[
     if sum(len(files_by_hash.get(commit.hash, [])) for commit in commits) > MAX_CHANGED_FILES:
         return commits
     return [replace(commit, files=tuple(files_by_hash.get(commit.hash, []))) for commit in commits]
+
+
+def is_rebase_in_progress() -> bool:
+    """Return ``True`` while a rebase runs or is stopped, for example at a conflict.
+
+    Git keeps the state of a rebase in ``rebase-merge`` (merge backend) or ``rebase-apply`` (apply backend) inside
+    the Git directory; both are removed when the rebase ends.
+    """
+    for state_directory in ("rebase-merge", "rebase-apply"):
+        result = subprocess.run(
+            ["git", "rev-parse", "--git-path", state_directory],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0 and Path(result.stdout.strip()).is_dir():
+            return True
+    return False
